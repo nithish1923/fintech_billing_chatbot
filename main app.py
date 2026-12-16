@@ -1,6 +1,7 @@
 import streamlit as st
 import pdfplumber
 import pandas as pd
+import os
 from io import BytesIO
 from langchain.chat_models import ChatOpenAI
 from langchain.chains import ConversationChain
@@ -8,14 +9,18 @@ from langchain.memory import ConversationBufferMemory
 
 st.set_page_config(page_title="Fintech Billing Extractor Chatbot")
 
-OPENAI_API_KEY = st.secrets["OPENAI_API_KEY"]
-chat_model = ChatOpenAI(openai_api_key=OPENAI_API_KEY, temperature=0.3)
+OPENAI_API_KEY = st.secrets.get("OPENAI_API_KEY") or os.getenv("OPENAI_API_KEY")
+if not OPENAI_API_KEY:
+    st.error("Configure OPENAI_API_KEY in Streamlit secrets or the environment before using the billing assistant.")
+    st.stop()
 
-# Initialize memory (without specifying memory_key, just default)
-memory = ConversationBufferMemory(return_messages=True)
+# Keep the conversation object in session state so its memory survives reruns.
+if "conversation" not in st.session_state:
+    chat_model = ChatOpenAI(openai_api_key=OPENAI_API_KEY, temperature=0.3)
+    memory = ConversationBufferMemory(return_messages=True)
+    st.session_state.conversation = ConversationChain(llm=chat_model, memory=memory)
 
-# Initialize ConversationChain with llm and memory only
-conversation = ConversationChain(llm=chat_model, memory=memory)
+conversation = st.session_state.conversation
 
 st.title("Fintech Billing Extractor Chatbot")
 
@@ -29,10 +34,7 @@ st.header("Chat with Billing Assistant")
 if "chat_history" not in st.session_state:
     st.session_state.chat_history = []
 
-def user_message():
-    return st.text_input("Ask which billing fields to extract or type 'start extraction'")
-
-user_input = user_message()
+user_input = st.chat_input("Ask which billing fields to extract or type 'start extraction'")
 
 if user_input:
     st.session_state.chat_history.append({"role": "user", "content": user_input})
